@@ -10,6 +10,7 @@ import {
   findGhlContactIdByEmail,
 } from '@/lib/embed/ghl';
 import { getWebinarOverview, getWebinarStats } from '@/lib/embed/webinar';
+import { getMasterclassStats } from '@/lib/embed/masterclass';
 import { queryPostHog, funnelHost, hogqlString } from '@/lib/posthog';
 import { EmbedShell, Card, EmbedDenied } from '@/components/embed/EmbedShell';
 import { Stat } from '@/components/embed/Stat';
@@ -86,6 +87,7 @@ export default async function OverviewWidget({
     promos,
     funnelTotalsR,
     funnelPerHostR,
+    masterclass,
   ] = await Promise.all([
     listUnifiedTransactions(),
     listPipelines(),
@@ -150,6 +152,7 @@ export default async function OverviewWidget({
           GROUP BY host ORDER BY views DESC
         `)
       : Promise.resolve({ results: [] as unknown[][] }),
+    getMasterclassStats(),
   ]);
 
   // ================= revenue =================
@@ -218,6 +221,13 @@ export default async function OverviewWidget({
   const firstWebinar = webinarOverview?.webinars?.[0];
   const webinarStats = firstWebinar ? await getWebinarStats(firstWebinar.id) : null;
   const ws = webinarStats?.stats;
+  // The Masterclass platform (Real Estate etc.) when it answers: its next session leads the card.
+  const mcNext = masterclass?.upcoming?.[0] ?? null;
+  const mcWebinar = mcNext
+    ? masterclass?.webinars.find((w) => w.title === mcNext.webinarTitle) ?? null
+    : masterclass?.webinars?.[0] ?? null;
+  const mcStartMs = mcNext ? new Date(mcNext.startsAt).getTime() : NaN;
+  const mcDays = Number.isFinite(mcStartMs) ? Math.ceil((mcStartMs - nowMs) / 86_400_000) : null;
 
   // ================= marketing =================
   const [fViews, fVisitors, fCta, fCheckouts, fEnrollments] = (funnelTotalsR.results[0] ?? [0, 0, 0, 0, 0]).map(Number);
@@ -341,6 +351,35 @@ export default async function OverviewWidget({
       {/* ============ MARKETING ============ */}
       <Section title="Marketing & Funnels">
         <div className="grid gap-3 lg:grid-cols-3">
+          {masterclass && (mcNext || mcWebinar) ? (
+            <Card title={`Masterclass — ${mcNext?.webinarTitle ?? mcWebinar?.title ?? ''}`}>
+              {mcNext && (
+                <p className="mb-2 text-xs text-[#6B7280]">
+                  Next: <b className="text-[#111827]">{mcNext.label}</b>
+                  {mcDays !== null && mcDays > 0 ? ` · in ${mcDays} day${mcDays === 1 ? '' : 's'}` : mcDays !== null ? ' · today' : ''}
+                </p>
+              )}
+              <FunnelSteps
+                color={CHART_COLORS[4]}
+                steps={[
+                  { label: 'Registered', value: mcNext?.registered ?? mcWebinar?.registered ?? 0 },
+                  { label: 'Attended', value: mcNext?.attended ?? mcWebinar?.attended ?? 0 },
+                  { label: 'VIP', value: mcNext?.vip ?? mcWebinar?.vip ?? 0 },
+                ]}
+              />
+              <p className="mt-2 text-[11px] text-[#9CA3AF]">
+                {mcNext ? `${Math.max(0, mcNext.registered - mcNext.vip)} free · ${mcNext.vip} VIP` : ''}
+                {mcWebinar && Number(mcWebinar.revenueCents) > 0 ? ` · ${formatUsd(mcWebinar.revenueCents)} VIP revenue` : ''}
+                {` · ${masterclass.summary.upcomingSessions} upcoming session${masterclass.summary.upcomingSessions === 1 ? '' : 's'}`}
+              </p>
+              {ws && firstWebinar && (
+                <p className="mt-1 text-[11px] text-[#9CA3AF]">
+                  Last webinar ({firstWebinar.title.slice(0, 40)}{firstWebinar.title.length > 40 ? '…' : ''}):{' '}
+                  {ws.registered.toLocaleString()} registered · {ws.attended + ws.vipPurchased} attended · {ws.vipPurchased} VIP
+                </p>
+              )}
+            </Card>
+          ) : (
           <Card title={firstWebinar ? `Webinar — ${firstWebinar.title}` : 'Webinar'}>
             {ws ? (
               <>
@@ -361,6 +400,7 @@ export default async function OverviewWidget({
               <p className="text-xs text-[#9CA3AF]">Webinar app unreachable</p>
             )}
           </Card>
+          )}
           <Card title="Funnel traffic (30d, PostHog)">
             <DataTable
               headers={['Funnel', 'Views', 'CTA', 'Buys']}
@@ -462,7 +502,7 @@ export default async function OverviewWidget({
 
       <p className="mt-4 text-center text-[10px] text-[#9CA3AF]">
         <span style={{ color: STATUS.neutral }}>
-          Data refreshes every 5 minutes · Fanbasis, GoHighLevel, PostHog, webinar engine & university DB
+          Data refreshes every 5 minutes · Fanbasis, GoHighLevel, PostHog, masterclass platform, webinar engine & university DB
         </span>
       </p>
     </EmbedShell>
