@@ -133,24 +133,6 @@
   }
 }
 
-/* --- Webinar admin component classes (ported from maxxed-webinar globals.css).
-   Scoped under .webinar-admin so the bespoke `card`/`btn-*`/`eyebrow` names can
-   never affect university's own markup; used only by the ported admin pages. --- */
-@layer components {
-  .webinar-admin .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-extrabold uppercase tracking-widest text-white shadow-cta transition-all hover:bg-brand-dark hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0;
-  }
-  .webinar-admin .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-brand px-6 py-3 text-sm font-extrabold uppercase tracking-widest text-brand transition-all hover:bg-brand hover:text-white;
-  }
-  .webinar-admin .card {
-    @apply rounded-xl border border-black/5 bg-surface shadow-card dark:border-white/10;
-  }
-  .webinar-admin .eyebrow {
-    @apply text-xs font-extrabold uppercase tracking-[0.2em] text-brand;
-  }
-}
-
 /* Print Styles */
 @media print {
   /* Hide non-printable elements */

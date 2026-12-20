@@ -45,8 +45,9 @@ export type Capability =
   /** Create / edit content — courses, lessons, quizzes, funnels, docs,
    *  homepage, promo codes. Does NOT imply delete. */
   | 'content:manage'
-  /** Access the webinar admin (ported from maxxed-webinar): dashboard,
-   *  registrants, sessions, reminders, bots, funnel analytics. Kept separate
+  /** Open the Webinar page: the Masterclass staff panel (masterclass.maxxedout.com)
+   *  signed in through this app — registrants, sessions, messages, reminders,
+   *  landing pages. ADMIN gets Masterclass admin rights, others staff rights. Kept separate
    *  from content:manage so ad/creative ops (MARKETING) can run the webinar
    *  funnel without gaining edit rights across courses, quizzes, or promo
    *  codes. ADMIN has it via ALL_CAPABILITIES. */
@@ -138,9 +139,9 @@ const ADMIN_PATH_CAPABILITY: { prefix: string; capability: Capability }[] = [
   { prefix: '/admin/sales', capability: 'revenue:view' }, // also email-locked
   // Promo codes change pricing and the page only talks to ADMIN-only APIs.
   { prefix: '/admin/funnels/promo-codes', capability: 'settings:manage' },
-  // Webinar admin — ported from maxxed-webinar. Its own capability so it can
-  // be granted to ad ops (MARKETING) without unlocking course/quiz/promo
-  // editing. The pages proxy to the webinar app's admin APIs with a bearer.
+  // Webinar — the Masterclass staff panel, framed and signed in through this app
+  // (/api/masterclass/staff-assertion). Its own capability so it can be granted to
+  // ad ops (MARKETING) without unlocking course/quiz/promo editing.
   { prefix: '/admin/webinar', capability: 'webinar:manage' },
   // Analytics — student/customer engagement data; hidden from MARKETING.
   { prefix: '/admin/analytics', capability: 'analytics:view' },
