@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
  * our own iframe at the panel's origin are ignored.
  */
 const PANEL_ORIGIN = 'https://masterclass-staff.maxxedout.com';
-const PANEL_URL = `${PANEL_ORIGIN}/?host=university#/registrants`;
+const PANEL_URL = `${PANEL_ORIGIN}/?host=university#/`; // opens on the overview (picker defaults to the next webinar)
 
 export function MasterclassPanel() {
   const frameRef = useRef<HTMLIFrameElement>(null);
