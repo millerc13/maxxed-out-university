@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireCapability } from '@/lib/admin';
 import { CreateWebinarForm } from '@/components/webinar-admin/CreateWebinarForm';
+import { getMasterclassStats, type MasterclassStats } from '@/lib/embed/masterclass';
 import {
   IconBolt,
   IconCalendar,
@@ -14,7 +15,9 @@ import {
 } from '@/components/webinar-admin/Icons';
 
 /**
- * Webinar command center — the ported maxxed-webinar admin dashboard. KPIs,
+ * Webinar command center. On top: the current Masterclass webinar (masterclass.maxxedout.com, counts from its
+ * GET /stats) with a button to its registrant list (/admin/webinar/masterclass). Below, unchanged: the ported
+ * maxxed-webinar admin dashboard (the old webinar app). KPIs,
  * needs-attention, pipelines and activity come from the webinar app's read-only
  * /api/admin/overview endpoint (bearer-injected server-side). If that endpoint
  * isn't reachable we still render the webinar list + create form.
@@ -90,6 +93,84 @@ type RawWebinar = {
   sessions?: { registeredCount?: number; startsAt: string; status: string; mode: string }[];
 };
 
+function inDays(iso: string): string {
+  const ms = new Date(iso).getTime() - Date.now();
+  if (!Number.isFinite(ms)) return '';
+  if (ms <= 0) return 'happening now';
+  const h = Math.floor(ms / 3_600_000);
+  if (h < 24) return h < 1 ? 'in under an hour' : `in ${h} hour${h === 1 ? '' : 's'}`;
+  const d = Math.ceil(ms / 86_400_000);
+  return `in ${d} day${d === 1 ? '' : 's'}`;
+}
+
+/** The current Masterclass webinar: next date, counts, and the way to its registrant list. */
+function MasterclassSection({ stats }: { stats: MasterclassStats | null }) {
+  if (!stats) {
+    return (
+      <div className="card mt-6 border-l-4 border-l-amber-500 p-5 text-sm text-ink-body">
+        Masterclass numbers are unavailable right now.{' '}
+        <Link href="/admin/webinar/masterclass" className="font-semibold text-brand hover:underline">Open the registrant list</Link>
+      </div>
+    );
+  }
+  const next = stats.upcoming[0] ?? null;
+  const current = next ? stats.webinars.find((w) => w.title === next.webinarTitle) ?? stats.webinars[0] : stats.webinars[0];
+  if (!current) {
+    return <div className="card mt-6 p-5 text-sm text-ink-muted">No masterclass webinars yet.</div>;
+  }
+  const registered = next ? next.registered : current.registered;
+  const vip = next ? next.vip : current.vip;
+  const others = stats.webinars.filter((w) => w.id !== current.id && w.nextSessionAt);
+  const href = `/admin/webinar/masterclass?webinar=${encodeURIComponent(current.id)}`;
+  return (
+    <section className="mt-6">
+      <div className="card overflow-hidden border-l-4 border-l-brand p-5">
+        <p className="text-xs font-extrabold uppercase tracking-wide text-brand">Masterclass · live now on masterclass.maxxedout.com</p>
+        <h2 className="mt-1 text-xl font-extrabold tracking-tight text-ink">{current.title}</h2>
+        <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted">
+          <IconCalendar className="h-4 w-4 text-brand" />
+          {next ? (
+            <span><b className="text-ink">{next.label}</b> · {inDays(next.startsAt)}</span>
+          ) : (
+            <span>No upcoming date</span>
+          )}
+        </p>
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          {[
+            { label: 'Registered', value: registered },
+            { label: 'Free', value: Math.max(0, registered - vip) },
+            { label: 'VIP', value: vip },
+          ].map((t) => (
+            <div key={t.label} className="rounded-lg bg-brand-tint/60 px-3 py-2.5">
+              <p className="text-2xl font-extrabold tabular-nums text-ink">{t.value}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{t.label}</p>
+            </div>
+          ))}
+        </div>
+        <Link
+          href={href}
+          className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-brand py-2.5 text-sm font-bold text-white shadow-card transition hover:bg-brand/90 active:scale-[0.99] sm:w-auto sm:px-5"
+        >
+          <IconUsers className="h-4 w-4" /> See registrants ({registered})
+        </Link>
+      </div>
+      {others.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {others.map((w) => (
+            <Link
+              key={w.id}
+              href={`/admin/webinar/masterclass?webinar=${encodeURIComponent(w.id)}`}
+              className="rounded-full border border-black/10 px-3 py-1 text-xs font-bold text-ink-body transition hover:border-brand hover:text-brand dark:border-white/15"
+            >
+              {w.title} · {w.registered} registered
+            </Link>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default async function WebinarDashboardPage() {
   await requireCapability('webinar:manage');
 
@@ -98,6 +179,8 @@ export default async function WebinarDashboardPage() {
   const headers = { Authorization: `Bearer ${process.env.WEBINAR_ADMIN_TOKEN ?? ''}` };
 
   const now = new Date();
+  // Started first so it runs alongside the old app's fetches; never throws (null on any problem).
+  const masterclassPromise = getMasterclassStats({ fresh: true });
 
   let data: Overview | null = null;
   try {
@@ -139,6 +222,8 @@ export default async function WebinarDashboardPage() {
     }
   }
 
+  const masterclass = await masterclassPromise;
+
   const summary = data
     ? [
         { label: 'Registrations', value: data.summary.totalRegistered, icon: IconUsers, tone: 'brand' },
@@ -155,7 +240,17 @@ export default async function WebinarDashboardPage() {
         <div>
           <p className="eyebrow">Command center</p>
           <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-ink">Webinar</h1>
-          <p className="mt-1 text-ink-muted">Funnels, bots, reminders, and GHL sync — real numbers only.</p>
+          <p className="mt-1 text-ink-muted">The current masterclass first; the old webinar app below.</p>
+        </div>
+      </div>
+
+      <MasterclassSection stats={masterclass} />
+
+      {/* Old webinar app (webinar.maxxedout.com): everything below is unchanged. */}
+      <div className="mt-12 flex flex-wrap items-end justify-between gap-3 border-t border-black/10 pt-6 dark:border-white/10">
+        <div>
+          <h2 className="text-lg font-extrabold tracking-tight text-ink">Old webinar app</h2>
+          <p className="mt-0.5 text-sm text-ink-muted">webinar.maxxedout.com · past webinars, bots, reminders and GHL sync.</p>
         </div>
         <div className="flex items-center gap-2">
           <Link

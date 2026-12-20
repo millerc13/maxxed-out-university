@@ -44,13 +44,14 @@ export type MasterclassStats = {
   }>;
 };
 
-export async function getMasterclassStats(): Promise<MasterclassStats | null> {
+/** `fresh`: skip the 60 s cache (the admin Webinar page); the dashboard embed keeps the cache. */
+export async function getMasterclassStats(options: { fresh?: boolean } = {}): Promise<MasterclassStats | null> {
   const token = process.env.MASTERCLASS_STATS_TOKEN;
   if (!token) return null;
   try {
     const res = await fetch(process.env.MASTERCLASS_STATS_URL || DEFAULT_URL, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      next: { revalidate: 60 },
+      ...(options.fresh ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }),
       signal: AbortSignal.timeout(8_000),
     });
     if (!res.ok) return null;
